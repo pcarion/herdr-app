@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")/.."
+
+if [ "$(git branch --show-current)" = master ]; then
+    echo "Run scripts/sync-fork from personal so Git can update master." >&2
+    exit 1
+fi
+
+gh repo sync pcarion/herdr-app --branch master
+git fetch origin refs/heads/master:refs/heads/master
