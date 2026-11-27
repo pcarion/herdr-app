@@ -102,7 +102,7 @@ export type Status = "working" | "blocked" | "done" | "idle";
 
 /** A named piece of work in a space: shared through that machine's core doc.
  * Remote space/tab/pane ids have a machine/ prefix; labels on that machine omit it.
- * Selection, focus, zoom and settled state belong to this screen only. */
+ * Selection, focus, zoom, pinned and settled state belong to this screen only. */
 export interface TabInfo {
   id: string;
   /** Position in its space, from 1. */
@@ -117,6 +117,8 @@ export interface TabInfo {
   status: Status | null;
   panes: number;
   zoomed: boolean;
+  /** A pinned tab must be unpinned before it or its space can be closed. */
+  pinned: boolean;
   /** Put away on this screen (tab.settle): lists hide it or fold it; it keeps running and comes back
    *  when shown or when an agent in it needs the person. */
   settled: boolean;

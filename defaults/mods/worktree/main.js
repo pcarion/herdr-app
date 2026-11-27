@@ -229,7 +229,6 @@ export default class Worktree extends View {
   }
 
   async remove(cx) {
-    const s = this.space();
     const status = await git(this.repo.top, ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain"], this.on);
     if (!status.ok) return status.err || "git status failed.";
     // git refuses a worktree with submodules unless forced, because their
@@ -247,6 +246,8 @@ export default class Worktree extends View {
     const lock = checkout?.find((field) => field === "locked" || field.startsWith("locked "));
     if (lock) return lock === "locked" ? "This worktree is locked." : `This worktree is locked: ${lock.slice(7)}`;
 
+    const s = this.space();
+    if (s?.tabs?.some((tab) => tab.pinned)) return "Unpin all tabs in this space before removing its worktree.";
     if (s?.id) {
       const tabs = new Set(s.tabs.map((tab) => tab.id));
       this.closingTerminals = new Set(panes().filter((p) => p.terminal && tabs.has(p.tab)).map((p) => p.terminal));
