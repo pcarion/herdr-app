@@ -306,8 +306,12 @@ export default class Taskbar {
             ),
           ),
       )
-      .child(div().relative().flex_1().min_w(0).truncate().text_color(fg).when(pressed, (el) => el.font_weight(700)).child(t.name))
-      .when(t.pinned, (el) => el.child(svg("mods/workspace-chrome/pin.svg").size(u(12)).flex_none().text_color(fg)));
+      .child(div().relative().flex_1().min_w(0).truncate().text_color(fg).when(pressed || t.pinned, (el) => el.font_weight(700)).child(t.name))
+      .when(t.pinned, (el) => el.child(
+        h_flex().size(u(16)).flex_none().items_center().justify_center()
+          .bg(C.select).text_color(C.selectText)
+          .child(svg("mods/workspace-chrome/pin.svg").size(u(12))),
+      ));
     return button(
       u,
       `tb-${t.id}`,
@@ -320,7 +324,7 @@ export default class Taskbar {
         toggled: pressed,
         pad: [0, 3],
         h: 22,
-        tooltip: `${t.name}${p?.program ? ` - ${p.program.name}` : ""}${t.status ? ` (${t.status})` : ""}`,
+        tooltip: `${t.name}${p?.program ? ` - ${p.program.name}` : ""}${t.status ? ` (${t.status})` : ""}${t.pinned ? " · Pinned. Right-click to unpin." : ""}`,
         onRight: () =>
           openMenu([
             { label: "&Restore", act: { run: ["tab.select", { id: t.id }] }, disabled: pressed },
