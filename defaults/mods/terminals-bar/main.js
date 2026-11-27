@@ -123,6 +123,7 @@ export default class TerminalsBar extends View {
           openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }),
         )
         .child(tile(t, p))
+        .when(c.pinned, (el) => el.child(svg("mods/workspace-chrome/pin.svg").size(12).flex_none().text_color(C.dim)))
         .child(
           h_flex()
             .min_w(0)

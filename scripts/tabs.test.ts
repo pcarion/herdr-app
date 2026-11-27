@@ -108,6 +108,51 @@ test("each wheel notch switches one tab", () => {
   expect(commands).toEqual(["tab.next", "tab.next", "tab.prev"]);
 });
 
+test("right-click pins and unpins a tab, with the close button available only when unpinned", async () => {
+  const tab = { id: "t1", name: "Work", active: true, pinned: false };
+  const spaces = () => [{ id: "s1", active: true, tabs: [tab] }];
+  const menuSource = await readFile(new URL("../defaults/mods/menu/main.js", import.meta.url), "utf8");
+  let menuProps: unknown;
+  const menuGlobals = {
+    ...values, spaces, v_flex: element, keys: () => [],
+    props: () => menuProps, closeOverlay() {},
+    run(command: string, args: { id: string }) {
+      expect(args.id).toBe(tab.id);
+      commands.push(command);
+      tab.pinned = command === "tab.pin";
+    },
+  };
+  const Menu = new Function(...Object.keys(menuGlobals), menuSource.replace(/^import .*;\n/gm, "").replace("export default class Menu", "return class Menu"))(...Object.values(menuGlobals));
+  const menu = new Menu();
+  const tabGlobals = {
+    ...values, spaces, svg: (path: string) => element().id(path),
+    openOverlay(spec: { props: unknown }) {
+      menuProps = spec.props;
+      const item = (menu.render() as Element).findById("mi-2")!;
+      (item.calls.on_click[0] as () => void)();
+    },
+  };
+  const TabBar = new Function(...Object.keys(tabGlobals), source.replace(/^import .*;\n/gm, "").replace("export default class Tabs", "return class Tabs"))(...Object.values(tabGlobals));
+  const view = new TabBar();
+  view.init();
+  const bar = () => (view.render() as Element).findById("tab-t1")!;
+  // The element stub stores the latest mouse-down handler, which is right click.
+  const rightClick = () => {
+    const listener = bar().calls.on_mouse_down[1] as (event: unknown, cx: { stop_propagation(): void }) => void;
+    listener(null, { stop_propagation() {} });
+  };
+  expect(bar().findById("close-t1")).toBeDefined();
+  rightClick();
+  expect(bar().findById("close-t1")).toBeUndefined();
+  expect((menu.render() as Element).findById("mi-3")).toBeUndefined();
+  tab.active = false;
+  expect(bar().findById("mods/workspace-chrome/pin.svg")).toBeDefined();
+  rightClick();
+  tab.active = true;
+  expect(bar().findById("close-t1")).toBeDefined();
+  expect(commands).toEqual(["tab.pin", "tab.unpin"]);
+});
+
 const label = new Function("View", `${source.replace(/^import .*;\n/gm, "").replace("export default class Tabs", "class Tabs")}; return label;`)(class {});
 
 const claude = { program: { name: "Claude Code", key: "claude", agent: true }, title: "my-task" };

@@ -3196,6 +3196,9 @@ impl AppWindow {
             "space.close" => {
                 let Some(id) = Self::owned(a, "id").or_else(|| self.model.active.clone()) else { return self.fail("no space to close") };
                 let Some(p) = self.model.space(&id) else { return self.fail(format!("no space {id:?}")) };
+                if p.tabs.iter().any(|tab| tab.pinned) {
+                    return self.fail("Unpin all tabs in this space before closing it.");
+                }
                 if a.get("confirmed").and_then(Value::as_bool) != Some(true) {
                     if !person {
                         return self.fail("space.close ends its terminals: pass confirmed: true");
@@ -3252,6 +3255,9 @@ impl AppWindow {
             "tab.close" => {
                 let Some(id) = Self::owned(a, "id").or(active_ctx) else { return self.fail("no tab to close") };
                 let Some(p) = self.model.space_of(&id) else { return self.fail(format!("no tab {id:?}")) };
+                if p.tab(&id).is_some_and(|tab| tab.pinned) {
+                    return self.fail("Unpin this tab before closing it.");
+                }
                 // The last tab takes its space with it: ask like closing the space.
                 if p.tabs.len() == 1 {
                     let mut args = json!({ "id": p.id });
@@ -3260,6 +3266,11 @@ impl AppWindow {
                 }
                 let (addrs, _) = self.model.remove_tab(&id);
                 self.close_terminals(addrs, cx);
+            }
+            "tab.pin" | "tab.unpin" => {
+                let Some(id) = Self::owned(a, "id").or(active_ctx) else { return self.fail("no tab") };
+                let Some(tab) = self.model.tab_mut(&id) else { return self.fail(format!("no tab {id:?}")) };
+                tab.pinned = name == "tab.pin";
             }
             "tab.rename" => {
                 let Some(id) = Self::owned(a, "id").or(active_ctx) else { return self.fail("no tab to rename") };
@@ -4280,7 +4291,7 @@ impl AppWindow {
                     .iter()
                     .map(|c| {
                         let terms: Vec<Value> = c.root.terminals().iter().filter_map(|n| Some(terminal(&n.id, n.terminal()?))).collect();
-                        json!({ "id": c.id, "name": Model::tab_name(p, c), "active": Some(&c.id) == active.as_ref(), "settled": c.settled.is_some(), "terminals": terms })
+                        json!({ "id": c.id, "name": Model::tab_name(p, c), "active": Some(&c.id) == active.as_ref(), "settled": c.settled.is_some(), "pinned": c.pinned, "terminals": terms })
                     })
                     .collect();
                 json!({ "id": p.id, "name": m.space_name(p, &home()), "folder": p.folder, "machine": p.machine, "active": m.active.as_deref() == Some(&p.id), "tabs": tabs })
@@ -6950,6 +6961,47 @@ mod tests {
     #[test]
     fn close_keys_dismiss_the_top_dialog_without_closing_the_tab() {
         in_own_process("close_keys_dismiss_dialog");
+    }
+
+    #[test]
+    fn pinned_tabs_require_unpinning_before_close() {
+        in_own_process("tab_close_guard");
+    }
+
+    #[gpui::test]
+    fn tab_close_guard(cx: &mut gpui::TestAppContext) {
+        use serde_json::json;
+        if !running_alone("tab_close_guard") {
+            return;
+        }
+        let (view, cx) = open_window(cx, "unused", "", json!({
+            "id": "root", "type": "block", "content": { "tab": "active" }
+        }));
+        view.update_in(cx, |this, window, cx| {
+            this.model.add_space("sp1", "", "/tmp", crate::model::Tab::new("tb1", "", "p1", "t1"));
+            this.model.split("p1", super::Axis::Row, "p2", "t2");
+            assert_eq!(this.run_as("tab.pin", json!({ "id": "tb1" }), false, window, cx), json!({ "ok": true }));
+            assert!(this.model.tab("tb1").unwrap().pinned);
+
+            this.model.add_tab("sp1", crate::model::Tab::new("tb2", "", "p3", "t3"));
+            this.documents.entry(String::new()).or_default().available = true;
+            assert_eq!(this.run_as("pane.close", json!({ "pane": "p2" }), false, window, cx), json!({ "ok": true }));
+            assert!(this.model.tab_of("p2").is_none());
+            for (name, args) in [
+                ("tab.close", json!({ "id": "tb1", "confirmed": true })),
+                ("pane.close", json!({ "pane": "p1" })),
+                ("space.close", json!({ "id": "sp1", "confirmed": true })),
+            ] {
+                let reply = this.run_as(name, args, false, window, cx);
+                assert!(reply["error"].as_str().is_some_and(|error| error.starts_with("Unpin")), "{reply}");
+                assert!(this.model.tab_of("p1").is_some());
+                assert!(this.model.tab("tb2").is_some());
+            }
+            assert_eq!(this.run_as("tab.unpin", json!({ "id": "tb1" }), false, window, cx), json!({ "ok": true }));
+            assert_eq!(this.run_as("tab.close", json!({ "id": "tb1" }), false, window, cx), json!({ "ok": true }));
+            assert!(this.model.tab("tb1").is_none());
+            assert!(this.model.tab("tb2").is_some());
+        });
     }
 
     #[gpui::test]
