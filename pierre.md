@@ -73,3 +73,115 @@ For another build of the same tag, run
 `./scripts/build-from-tag v0.1.18 2` to create `build/v0.1.18-r2` in its
 own worktree. The same trigger picks it up, and the original build branch
 stays available.
+
+## Set up Apple credentials for a notarized Intel DMG
+
+Use your Apple Developer Program team for both the Developer ID signing identity
+and the App Store Connect API key. The signing identity can be the one you already
+use for Carnet. Its local `notarytool` Keychain profile stays on that Mac, so
+GitHub Actions needs its own access to the notary service.
+
+### Export the signing identity from Keychain Access
+
+1. On the Mac you use to sign Carnet, open **Keychain Access** from Spotlight.
+   Select the **login** keychain, then **My Certificates**.
+2. Find the valid **Developer ID Application** certificate for your team.
+   Expand its disclosure arrow and confirm a private key is listed underneath.
+   If several certificates are listed, run `security find-identity -v -p codesigning`
+   to see which signing identities macOS can use.
+3. Select the signing identity under **My Certificates**, choose **File → Export
+   Items**, and pick **Personal Information Exchange (.p12)**. Save it outside
+   the repo, for example as `~/Downloads/Herdr-Developer-ID.p12`.
+4. Set an export password when prompted. Use that password for
+   `APPLE_CERTIFICATE_PASSWORD`. If macOS separately asks to unlock or allow
+   access to the keychain, that prompt uses your Keychain password.
+
+If the certificate has no private key on this Mac, export the identity from
+the Mac that holds the key or import a backed-up `.p12`. The `.cer` download
+from Apple contains the public certificate only. If you need a new identity,
+the Apple Developer Program Account Holder can create one.
+
+1. In **Keychain Access → Certificate Assistant → Request a Certificate From
+   a Certificate Authority**, enter your email and a common name. Leave the
+   CA email blank and choose **Saved to disk** to create a CSR.
+2. In **Certificates, Identifiers & Profiles → Certificates**, click **+**
+   and select **Developer ID Application** under the Developer ID options.
+   Upload the CSR, then download the generated `.cer`.
+3. Open the `.cer` on the Mac that created the CSR so it pairs with the
+   private key. Check **My Certificates** again and export the `.p12` as above.
+
+[Export items from Keychain Access](https://support.apple.com/guide/keychain-access/import-and-export-keychain-items-kyca35961/mac) · [Create a CSR](https://developer.apple.com/help/account/certificates/create-a-certificate-signing-request) · [Create a Developer ID certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates)
+
+### Get the notary credentials from App Store Connect
+
+1. Sign in to App Store Connect and select the team that owns your Developer ID
+   certificate. Go to **Users and Access → Integrations → App Store Connect
+   API → Team Keys**. If access has never been enabled, the Account Holder
+   first uses **Request Access** in **Integrations**.
+2. As an Account Holder or Admin, click **Generate API Key** or **+**. Give it
+   a recognizable name such as **Herdr Intel notarization**, select the
+   role under **Access**, and click **Generate**. Use a team key because
+   Apple excludes individual API keys from `notarytool`.
+3. On the **Team Keys** page, copy the **Issuer ID** for
+   `APPLE_API_ISSUER`. It is a UUID separate from the Developer Team ID.
+   Copy the **Key ID** from the new key's row for `APPLE_API_KEY_ID`.
+4. Choose **Download API Key** for that same row. Save the
+   `AuthKey_<KEY_ID>.p8` file somewhere secure outside the repo. Apple
+   allows one download. Put the raw file contents, including the
+   `BEGIN PRIVATE KEY` and `END PRIVATE KEY` lines, in `APPLE_API_KEY`.
+
+To check that the three values work together before adding them to GitHub,
+substitute your file path, key ID, and issuer UUID in this command. An empty
+history is normal for a team that has yet to submit anything with `notarytool`.
+
+```sh
+xcrun notarytool history \
+  --key "$HOME/Downloads/AuthKey_KEY_ID.p8" \
+  --key-id "KEY_ID" \
+  --issuer "ISSUER_UUID"
+```
+
+[App Store Connect](https://appstoreconnect.apple.com/) · [Create and download team API keys](https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api) · [Find the key and issuer IDs](https://developer.apple.com/documentation/appstoreconnectapi/generating-tokens-for-api-requests) · [Test notary credentials](https://developer.apple.com/documentation/technotes/tn3147-migrating-to-the-latest-notarization-tool)
+
+### Add the secrets to the Herdr fork
+
+In `pcarion/herdr-app`, open **Settings → Secrets and variables → Actions**
+and use **New repository secret** for each value.
+
+| Secret | What to enter |
+| --- | --- |
+| `APPLE_CERTIFICATE_P12` | Base64 text of the exported `.p12` identity |
+| `APPLE_CERTIFICATE_PASSWORD` | Password chosen when exporting the `.p12` |
+| `APPLE_API_KEY` | Raw `.p8` contents, with line breaks preserved |
+| `APPLE_API_KEY_ID` | Key ID from the matching team key row |
+| `APPLE_API_ISSUER` | Issuer ID from the Team Keys page |
+
+For the web form, copy the encoded certificate directly to your clipboard.
+Base64 preserves the binary file for transport. Keep the export and its
+encoded contents out of Git.
+
+```sh
+base64 -i "$HOME/Downloads/Herdr-Developer-ID.p12" | tr -d '\r\n' | pbcopy
+```
+
+If you prefer the authenticated GitHub CLI, use these commands in place
+of the web form. The password command prompts for the value. Substitute
+your real key filename below.
+
+```sh
+base64 -i "$HOME/Downloads/Herdr-Developer-ID.p12" | tr -d '\r\n' |
+  gh secret set APPLE_CERTIFICATE_P12 -R pcarion/herdr-app
+gh secret set APPLE_CERTIFICATE_PASSWORD -R pcarion/herdr-app
+gh secret set APPLE_API_KEY -R pcarion/herdr-app < "$HOME/Downloads/AuthKey_KEY_ID.p8"
+gh secret set APPLE_API_KEY_ID -R pcarion/herdr-app
+gh secret set APPLE_API_ISSUER -R pcarion/herdr-app
+gh secret list -R pcarion/herdr-app
+```
+
+The last command shows secret names only. The
+[Intel workflow](.github/workflows/personal-macos-intel.yml) still needs a
+notarization step that passes those names to [mac-sign](scripts/mac-sign) and
+[mac-dmg](scripts/mac-dmg) and uploads the stapled DMG. Set up the secrets on
+your fork before pushing a build branch with that step.
+
+[Herdr fork's Actions secrets](https://github.com/pcarion/herdr-app/settings/secrets/actions) · [GitHub's secret setup guide](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
