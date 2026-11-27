@@ -126,6 +126,7 @@ test("right-click pins and unpins a tab, with the close button available only wh
   const menu = new Menu();
   const tabGlobals = {
     ...values, spaces, svg: (path: string) => element().id(path),
+    theme: () => ({ accent: "#375ac0", accent_foreground: "#ffffff" }),
     openOverlay(spec: { props: unknown }) {
       menuProps = spec.props;
       const item = (menu.render() as Element).findById("mi-2")!;
@@ -146,9 +147,13 @@ test("right-click pins and unpins a tab, with the close button available only wh
   expect(bar().findById("close-t1")).toBeUndefined();
   expect((menu.render() as Element).findById("mi-3")).toBeUndefined();
   tab.active = false;
-  expect(bar().findById("mods/workspace-chrome/pin.svg")).toBeDefined();
+  const pin = bar().findById("pin-t1")!;
+  expect(pin.findById("mods/workspace-chrome/pin.svg")).toBeDefined();
+  expect(pin.calls.bg).toEqual(["#375ac0"]);
+  expect(pin.calls.tooltip).toEqual(["Pinned tab. Right-click to unpin."]);
   rightClick();
   tab.active = true;
+  expect(bar().findById("pin-t1")).toBeUndefined();
   expect(bar().findById("close-t1")).toBeDefined();
   expect(commands).toEqual(["tab.pin", "tab.unpin"]);
 });

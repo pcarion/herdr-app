@@ -123,15 +123,20 @@ export default class TerminalsBar extends View {
           openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }),
         )
         .child(tile(t, p))
-        .when(c.pinned, (el) => el.child(svg("mods/workspace-chrome/pin.svg").size(12).flex_none().text_color(C.dim)))
         .child(
           h_flex()
             .min_w(0)
+            .when(c.pinned, (el) => el.flex_1())
             .gap(6)
             .truncate()
-            .child(div().flex_none().text_color(c.active ? C.text : "#c4c6ca").child(c.name))
+            .child(div().flex_none().text_color(c.active ? C.text : "#c4c6ca").when(c.pinned, (el) => el.font_weight(600)).child(c.name))
             .when(Boolean(where), (el) => el.child(div().truncate().text_color(C.dim).child(where))),
-        );
+        )
+        .when(c.pinned, (el) => el.child(
+          h_flex().id(`pin-${c.id}`).size(18).flex_none().items_center().justify_center().rounded(5)
+            .bg(t.accent).text_color(t.accent_foreground).tooltip("Pinned tab. Right-click to unpin.")
+            .child(svg("mods/workspace-chrome/pin.svg").size(12)),
+        ));
     };
 
     return h_flex()
