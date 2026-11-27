@@ -1,0 +1,42 @@
+name: Personal macOS Intel build
+
+on:
+  push:
+    branches: [personal]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-macos-intel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: 1.95.0
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+      - name: Build and verify Intel app
+        env:
+          HERDR_PERSONAL_INTEL_BUILD: '1'
+        run: |
+          scripts/package x86_64-apple-darwin
+          tar -xzf dist/herdr-app-macos-x86_64.tar.gz -C "$RUNNER_TEMP"
+          app="$RUNNER_TEMP/Herdr.app"
+          test "$(lipo -archs "$app/Contents/MacOS/Herdr")" = x86_64
+          codesign --verify --deep --strict "$app"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: herdr-app-macos-x86_64
+          path: dist/herdr-app-macos-x86_64.tar.gz
+          if-no-files-found: error
