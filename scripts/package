@@ -41,7 +41,10 @@ case "$arch" in
   arm64 | aarch64) arch=aarch64 ;;
   *) echo "package: unsupported CPU $arch" >&2; exit 1 ;;
 esac
-if [[ $os == macos && $arch != aarch64 ]]; then
+personal_intel_build=false
+if [[ $os == macos && $arch == x86_64 && ${HERDR_PERSONAL_INTEL_BUILD:-} == 1 ]]; then
+  personal_intel_build=true
+elif [[ $os == macos && $arch != aarch64 ]]; then
   echo "package: Intel Macs aren't supported; build from source instead." >&2
   exit 1
 fi
@@ -53,8 +56,13 @@ echo "package: herdr-app $version for $target"
 for notice in LICENSE THIRD-PARTY-NOTICES; do
   [[ -s $notice ]] || { echo "package: $notice is missing or empty" >&2; exit 1; }
 done
-# Only release builds update themselves (src/update.rs).
-HERDR_APP_RELEASE=1 cargo build --release --locked ${triple:+--target "$triple"}
+# Only official packages enable release services (updates, feedback, telemetry).
+if $personal_intel_build; then
+  unset HERDR_APP_RELEASE
+else
+  export HERDR_APP_RELEASE=1
+fi
+cargo build --release --locked ${triple:+--target "$triple"}
 
 if [[ $os == linux ]]; then export TMPDIR=${TMPDIR:-/var/tmp}; fi
 work=$(mktemp -d)
