@@ -6,6 +6,13 @@ type Handler = (event: unknown) => void;
 class Element {
   nodes: Element[] = [];
   calls: Record<string, unknown[]> = {};
+  findById(id: string): Element | undefined {
+    if (this.calls.id?.[0] === id) return this;
+    for (const child of this.nodes) {
+      const found = child?.findById?.(id);
+      if (found) return found;
+    }
+  }
   constructor() {
     const proxy: Element = new Proxy(this, {
       get: (target, key: string) => key in target ? Reflect.get(target, key) : (...args: unknown[]) => {
