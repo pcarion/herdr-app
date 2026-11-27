@@ -2,7 +2,8 @@ name: Personal macOS Intel build
 
 on:
   push:
-    branches: [personal]
+    branches:
+      - 'build/v*'
 
 permissions:
   contents: read
