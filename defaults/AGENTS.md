@@ -126,7 +126,7 @@ the highlighted line shows where it will land.
   ...), as in Herdr; `tab.rename` names it ("fix login"). A space
   has one or more; closing the last one closes the space (it stays in
   `recent`).
-- Right-click a tab to pin or unpin it. A pinned tab shows a pin icon and
+- Right-click a tab to pin or unpin it. A pinned tab shows a colored pin badge and
   must be unpinned before closing it, its last pane, or its space. Pins
   survive restart on this screen. A terminal exiting still closes its pane.
 - A tab can be **settled** (`tab.settle`): put away on this screen, still running;
