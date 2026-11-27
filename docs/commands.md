@@ -33,7 +33,7 @@ Make a space: its name (default: none, so it's called after where its first term
 
 ## `space.close`
 
-Close a space and end its terminals (asks first unless confirmed).
+Close a space and end its terminals (asks first unless confirmed). Unpin all its tabs first.
 
 | Argument | Required |
 |---|---|
@@ -75,12 +75,28 @@ Make a tab in a space (default: the selected one; name default: none, so it's ca
 
 ## `tab.close`
 
-Close a tab and end its terminals.
+Close a tab and end its terminals. Unpin it first.
 
 | Argument | Required |
 |---|---|
 | `id` | no |
 | `confirmed` | no |
+
+## `tab.pin`
+
+Protect a tab from being closed on this screen (default: the shown tab).
+
+| Argument | Required |
+|---|---|
+| `id` | no |
+
+## `tab.unpin`
+
+Allow a pinned tab to be closed again (default: the shown tab).
+
+| Argument | Required |
+|---|---|
+| `id` | no |
 
 ## `tab.rename`
 
@@ -115,7 +131,7 @@ Split a pane (default: the focused one) "right" or "down" with a new terminal, o
 
 ## `pane.close`
 
-Close a pane and end its terminal.
+Close a pane and end its terminal. Unpin its tab before closing its last pane.
 
 | Argument | Required |
 |---|---|

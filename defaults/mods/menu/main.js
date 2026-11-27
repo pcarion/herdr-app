@@ -55,12 +55,15 @@ function items(p, git) {
         ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),
       ];
     }
-    case "tab":
+    case "tab": {
+      const tab = spaces().find((s) => s.id === tg.space)?.tabs.find((t) => t.id === tg.id);
       return [
         ["Rename", "tab.rename", { id: tg.id }],
         ["New tab", "tab.new", { space: tg.space }],
-        ["Close", "tab.close", { id: tg.id }],
+        tab?.pinned ? ["Unpin tab", "tab.unpin", { id: tg.id }] : ["Pin tab", "tab.pin", { id: tg.id }],
+        ...(!tab?.pinned ? [["Close", "tab.close", { id: tg.id }]] : []),
       ];
+    }
     case "space":
       return [
         ["Rename", "space.rename", { id: tg.id }],
@@ -81,6 +84,8 @@ function items(p, git) {
 }
 
 function menuIcon(command, args) {
+  if (command === "tab.pin") return "mods/workspace-chrome/pin.svg";
+  if (command === "tab.unpin") return "mods/workspace-chrome/pin-off.svg";
   const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }

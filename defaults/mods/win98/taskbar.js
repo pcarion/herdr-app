@@ -306,7 +306,8 @@ export default class Taskbar {
             ),
           ),
       )
-      .child(div().relative().flex_1().min_w(0).truncate().text_color(fg).when(pressed, (el) => el.font_weight(700)).child(t.name));
+      .child(div().relative().flex_1().min_w(0).truncate().text_color(fg).when(pressed, (el) => el.font_weight(700)).child(t.name))
+      .when(t.pinned, (el) => el.child(svg("mods/workspace-chrome/pin.svg").size(u(12)).flex_none().text_color(fg)));
     return button(
       u,
       `tb-${t.id}`,
@@ -327,8 +328,9 @@ export default class Taskbar {
             { label: "Ma&ximize", act: { run: ["pane.zoom", {}] }, disabled: !t.active },
             { sep: true },
             { label: "Re&name...", act: { dialog: { kind: "prompt", title: "Rename", text: "Type a new name for this tab:", icon: "rename", value: t.name, command: { name: "tab.rename", args: { id: t.id } } } } },
+            { label: t.pinned ? "&Unpin tab" : "&Pin tab", act: { run: [t.pinned ? "tab.unpin" : "tab.pin", { id: t.id }] } },
             { sep: true },
-            { label: "&Close", bold: true, shortcut: "Alt+F4", act: { run: ["tab.close", { id: t.id }] } },
+            { label: "&Close", bold: true, shortcut: "Alt+F4", disabled: t.pinned, act: { run: ["tab.close", { id: t.id }] } },
           ]),
       },
     )
