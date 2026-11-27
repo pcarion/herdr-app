@@ -31,8 +31,9 @@ class DistributionTests(unittest.TestCase):
         path.write_text("#!/bin/sh\n" + body + "\n")
         path.chmod(0o755)
 
-    def run_script(self, script, os_name, arch, *args):
+    def run_script(self, script, os_name, arch, *args, **env_overrides):
         env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}", TEST_OS=os_name, TEST_ARCH=arch)
+        env.update(env_overrides)
         return subprocess.run(
             [str(ROOT / script), *args], cwd=ROOT, env=env,
             capture_output=True, text=True, check=False,
@@ -258,6 +259,17 @@ printf 'dev PATH added' >> "$3"''')
                             archive.extractfile(f"{prefix}/{name}").read(),
                             (ROOT / name).read_bytes(),
                         )
+        intel_release = checkout / "target/x86_64-apple-darwin/release"
+        intel_release.mkdir(parents=True)
+        (intel_release / "herdr-app").write_bytes(b"Intel binary")
+        self.stub("cargo", 'test "$*" = "build --release --locked --target x86_64-apple-darwin" && test -z "${HERDR_APP_RELEASE+x}"')
+        result = self.run_script(
+            checkout / "scripts/package", "Darwin", "x86_64", "x86_64-apple-darwin",
+            HERDR_PERSONAL_INTEL_BUILD="1", HERDR_APP_RELEASE="1",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        with tarfile.open(checkout / "dist/herdr-app-macos-x86_64.tar.gz") as archive:
+            self.assertEqual(archive.extractfile("Herdr.app/Contents/MacOS/Herdr").read(), b"Intel binary")
         self.stub("cargo", 'echo "unexpected build" >&2; exit 97')
         for name in ("LICENSE", "THIRD-PARTY-NOTICES"):
             notice = checkout / name
