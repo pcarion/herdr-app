@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    echo "Usage: scripts/build-from-tag vMAJOR.MINOR.PATCH [revision]" >&2
+    exit 2
+}
+
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] || usage
+tag=$1
+printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.+-]+)?$' || usage
+release=$tag
+if [ "$#" -eq 2 ]; then
+    case $2 in
+        '' | *[!0-9]*) usage ;;
+    esac
+    release="$tag-r$2"
+fi
+
+cd "$(dirname "$0")/.."
+repo=$(git rev-parse --show-toplevel)
+worktree="$(dirname "$repo")/$(basename "$repo")-$release"
+branch="build/$release"
+tag_ref="refs/tags/upstream/$tag"
+git check-ref-format "$tag_ref" || usage
+
+base=$(git rev-parse --verify 'refs/heads/personal-base^{commit}') || {
+    echo "Create personal-base at the parent of the first personal commit. See pierre.md." >&2
+    exit 1
+}
+tip=$(git rev-parse --verify 'refs/heads/personal^{commit}')
+if [ "$base" = "$tip" ] || ! git merge-base --is-ancestor "$base" "$tip" ||
+    [ -n "$(git rev-list --merges "$base..$tip")" ]; then
+    echo "Expected a linear series of personal commits after personal-base. See pierre.md." >&2
+    exit 1
+fi
+
+if [ "$(git branch --show-current)" = personal ] && [ -n "$(git status --porcelain)" ]; then
+    echo "Replaying committed changes from personal. Your working tree edits stay here." >&2
+fi
+
+git fetch --no-tags https://github.com/herdrdev/herdr-app.git "refs/tags/${tag}:$tag_ref"
+git worktree add -b "$branch" "$worktree" "$tag_ref"
+if ! git -C "$worktree" cherry-pick "$base..$tip"; then
+    printf 'Replay stopped in %s. See pierre.md for how to continue or abort.\n' "$worktree" >&2
+    exit 1
+fi
+
+printf '\nReview the release worktree at %s. To trigger the build, run\n  git push --no-follow-tags -u origin %s\n' "$worktree" "$branch"
