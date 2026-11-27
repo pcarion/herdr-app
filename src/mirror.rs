@@ -56,6 +56,8 @@ struct TabView {
     before: Vec<String>,
     zoomed: Option<String>,
     settled: Option<u64>,
+    #[serde(default)]
+    pinned: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -136,7 +138,7 @@ impl Document {
                 .map(|t| {
                     let mut root = t.root.clone();
                     map_node(&mut root, &map);
-                    Tab { id: map(&t.id), name: t.name.clone(), root, focused: None, before: vec![], zoomed: None, settled: None, rest: t.rest.clone() }
+                    Tab { id: map(&t.id), name: t.name.clone(), root, focused: None, before: vec![], zoomed: None, settled: None, pinned: false, rest: t.rest.clone() }
                 })
                 .collect(),
             rest: s.rest.clone(),
@@ -153,7 +155,7 @@ impl View {
             active: model.active.clone(),
             recent: model.recent.clone(),
             spaces: model.spaces.iter().map(|s| (s.id.clone(), s.active.clone())).collect(),
-            tabs: model.tabs().map(|t| (t.id.clone(), TabView { focused: t.focused.clone(), before: t.before.clone(), zoomed: t.zoomed.clone(), settled: t.settled })).collect(),
+            tabs: model.tabs().map(|t| (t.id.clone(), TabView { focused: t.focused.clone(), before: t.before.clone(), zoomed: t.zoomed.clone(), settled: t.settled, pinned: t.pinned })).collect(),
             attention: model.agents.iter().map(|(a, s)| (a.clone(), Seen { word: s.word.clone(), seen: s.seen })).collect(),
         }
     }
@@ -210,6 +212,7 @@ impl View {
                     t.zoomed = v.zoomed.as_ref().filter(|id| t.root.panes().len() >= 2 && t.root.find(id).is_some()).cloned();
                     t.before = v.before.iter().filter(|id| t.root.find(id).is_some()).cloned().collect();
                     t.settled = v.settled;
+                    t.pinned = v.pinned;
                 }
                 if t.focused.is_none() {
                     t.focused = t.root.panes().first().map(|n| n.id.clone());
@@ -248,6 +251,26 @@ mod tests {
         view.apply(&mut other);
         assert_eq!(other.tab("t").unwrap().zoomed.as_deref(), Some("p"));
         assert_eq!(other.tab("t").unwrap().settled, Some(12));
+    }
+    #[test]
+    fn a_tab_pin_survives_restart_and_stays_in_the_view() {
+        let mut m = model();
+        let document = Document::capture(&m, None);
+        m.tab_mut("t").unwrap().pinned = true;
+        assert_eq!(Document::capture(&m, None), document);
+        let mut saved = serde_json::to_value(View::capture(&m)).unwrap();
+
+        document.replace(&mut m, None);
+        assert!(m.tab("t").unwrap().pinned);
+        let mut restored = Model::default();
+        document.replace(&mut restored, None);
+        assert!(!restored.tab("t").unwrap().pinned);
+        serde_json::from_value::<View>(saved.clone()).unwrap().apply_machine(&mut restored, None);
+        assert!(restored.tab("t").unwrap().pinned);
+
+        saved["tabs"]["t"].as_object_mut().unwrap().remove("pinned");
+        serde_json::from_value::<View>(saved).unwrap().apply_machine(&mut restored, None);
+        assert!(!restored.tab("t").unwrap().pinned);
     }
     #[test]
     fn a_single_pane_does_not_restore_zoom() {

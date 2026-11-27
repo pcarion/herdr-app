@@ -244,8 +244,8 @@ async function withLinkedCheckout(runTest: (main: string, linked: string) => Pro
   }
 }
 
-function removeDialog(folder: string, { branch, exec = execute, terminals = () => [], sleep = async () => {} }: {
-  branch?: string; exec?: typeof execute; terminals?: () => { address: string; state: string }[]; sleep?: () => Promise<void>;
+function removeDialog(folder: string, { branch, exec = execute, pinned = false, terminals = () => [], sleep = async () => {} }: {
+  branch?: string; exec?: typeof execute; pinned?: boolean; terminals?: () => { address: string; state: string }[]; sleep?: () => Promise<void>;
 } = {}) {
   const closedSpaces: { id: string; checkoutPresent: boolean }[] = [];
   const closedOverlays: string[] = [];
@@ -260,7 +260,7 @@ function removeDialog(folder: string, { branch, exec = execute, terminals = () =
     terminals,
     exec,
   });
-  snapshot([{ id: "target", name: "Worktree", folder, tabs: [{ id: "tab" }] }], [{ tab: "tab", terminal: "t1", cwd: folder }]);
+  snapshot([{ id: "target", name: "Worktree", folder, tabs: [{ id: "tab", pinned }] }], [{ tab: "tab", terminal: "t1", cwd: folder }]);
   let pending = Promise.resolve();
   const cx = {
     notify() {},
@@ -287,6 +287,17 @@ test("remove leaves the main checkout and its space alone on Enter and with a br
       expect(dialog.worktree.error).toBe("");
       expect(existsSync(main)).toBe(true);
     }
+  });
+});
+
+test("remove keeps the worktree and space open when a tab is pinned", async () => {
+  await withLinkedCheckout(async (_main, linked) => {
+    const dialog = removeDialog(linked, { pinned: true });
+    await dialog.ready;
+    await dialog.enter();
+    expect(dialog.worktree.error).toContain("Unpin all tabs");
+    expect(dialog.closedSpaces).toEqual([]);
+    expect(existsSync(linked)).toBe(true);
   });
 });
 

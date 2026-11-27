@@ -19,6 +19,8 @@ pub struct Tab {
     /// Panes focused before, most recent last: closing the focused pane goes back.
     pub before: Vec<String>,
     pub zoomed: Option<String>,
+    /// Protected against closing on this screen until unpinned.
+    pub pinned: bool,
     /// Put away (ms since the epoch): out of the lists, still running. Comes
     /// back when it's shown or one of its agents needs the person.
     pub settled: Option<u64>,
@@ -120,6 +122,7 @@ impl Tab {
             before: Vec::new(),
             root: Node::container(id, Axis::Row, vec![pane]),
             zoomed: None,
+            pinned: false,
             settled: None,
             rest: Default::default(),
         }
@@ -681,6 +684,7 @@ pub fn space_json(m: &Model, p: &Space, index: usize, branch: Option<&str>, home
                 "status": m.rollup(&addresses(&c.root)),
                 "panes": c.root.panes().len(),
                 "zoomed": c.zoomed.is_some(),
+                "pinned": c.pinned,
                 "settled": c.settled.is_some(),
                 "settled_at": c.settled,
                 "changed_at": m.changed_at(c),

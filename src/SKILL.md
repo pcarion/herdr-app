@@ -40,6 +40,11 @@ Pick an explicit, useful name for every new space and tab; don't rely on
 default names. Use IDs from `ls` rather than guessing or acting on the wrong
 focused pane.
 
+Right-click a tab to pin or unpin it, or use `tab.pin {id?}` and
+`tab.unpin {id?}` (default: the shown tab). Pins survive restart on this
+screen and appear as `pinned` in `ls`. Unpin before closing a tab, its last
+pane, or a space that contains it. A terminal exiting still closes its pane.
+
 ```sh
 herdr-app do space.new --name api --folder /path/to/api
 herdr-app do tab.new --name "fix login" --argv '["claude"]' --task "Look at the login bug"
