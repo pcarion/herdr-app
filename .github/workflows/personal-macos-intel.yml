@@ -1,20 +1,31 @@
-name: Personal macOS Intel build
+name: Personal macOS build
 
 on:
-  push:
-    branches:
-      - 'build/v*'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Package to build
+        type: choice
+        required: true
+        default: intel
+        options:
+          - intel
+          - universal-dmg
 
 permissions:
   contents: read
 
 concurrency:
-  group: personal-macos-intel-${{ github.ref }}
+  group: personal-macos-${{ github.ref }}-${{ inputs.target }}
   cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    name: Build ${{ matrix.arch }}
+    strategy:
+      matrix:
+        arch: ${{ fromJSON(inputs.target == 'universal-dmg' && '["x86_64", "aarch64"]' || '["x86_64"]') }}
+    runs-on: ${{ matrix.arch == 'x86_64' && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -24,10 +35,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: 1.95.0
+          targets: ${{ matrix.arch }}-apple-darwin
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.16.0
       - name: Build and verify Intel app
+        if: matrix.arch == 'x86_64'
         env:
           HERDR_PERSONAL_INTEL_BUILD: '1'
         run: |
@@ -36,8 +49,66 @@ jobs:
           app="$RUNNER_TEMP/Herdr.app"
           test "$(lipo -archs "$app/Contents/MacOS/Herdr")" = x86_64
           codesign --verify --deep --strict "$app"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Upload Intel archive
+        if: matrix.arch == 'x86_64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: herdr-app-macos-x86_64
           path: dist/herdr-app-macos-x86_64.tar.gz
+          if-no-files-found: error
+      - name: Build and verify Apple Silicon binary
+        if: matrix.arch == 'aarch64'
+        run: |
+          cargo build --release --locked --target aarch64-apple-darwin
+          test "$(lipo -archs target/aarch64-apple-darwin/release/herdr-app)" = arm64
+      - name: Upload Apple Silicon slice
+        if: matrix.arch == 'aarch64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: herdr-app-arm64-slice
+          path: target/aarch64-apple-darwin/release/herdr-app
+          if-no-files-found: error
+
+  universal-dmg:
+    name: Sign and notarize universal DMG
+    if: inputs.target == 'universal-dmg'
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: herdr-app-macos-x86_64
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: herdr-app-arm64-slice
+          path: dist/arm64
+      - name: Combine and verify both architectures
+        run: |
+          tar -xzf dist/herdr-app-macos-x86_64.tar.gz -C dist
+          binary=dist/Herdr.app/Contents/MacOS/Herdr
+          lipo -create "$binary" dist/arm64/herdr-app -output dist/Herdr-universal
+          lipo dist/Herdr-universal -verify_arch x86_64 arm64
+          chmod +x dist/Herdr-universal
+          mv dist/Herdr-universal "$binary"
+      - name: Install DMG tools
+        run: brew install create-dmg jq
+      - name: Sign app and notarize DMG
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          scripts/mac-sign dist/Herdr.app
+          scripts/mac-dmg dist/Herdr.app dist/Herdr-Universal.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: herdr-app-macos-universal-dmg
+          path: dist/Herdr-Universal.dmg
           if-no-files-found: error
