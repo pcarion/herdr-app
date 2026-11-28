@@ -20,9 +20,14 @@ Avoid merging `master` into `personal` so the range stays limited to your
 own changes. Run `./scripts/sync-fork` from `personal` when you want to
 refresh the mirror.
 
-The [Intel workflow](.github/workflows/personal-macos-intel.yml) triggers
-on pushes to `build/v*`. Keep its commit in the personal patch series
-so each release branch inherits it.
+The [personal macOS workflow](.github/workflows/personal-macos-intel.yml)
+runs on demand. Keep its commit on `personal` so each release branch
+inherits it. GitHub requires the workflow on the fork's default branch
+to show **Run workflow**. After publishing the workflow on `personal`,
+set the fork's default branch to `personal` under **Settings → General →
+Default branch**. Continue using `master` as the upstream mirror.
+
+[GitHub's manual workflow requirements](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
 ## Build a release
 
@@ -57,22 +62,35 @@ Zig versions. For `v0.1.18`, Rust `1.95.0` and Zig `0.16.0` already
 match the Intel workflow. Adapt the versions on the release branch if
 an older tag needs different tooling.
 
-Review the replay and push only the release branch.
+Review the replay and push the release branch.
 
 ```sh
 git -C ../herdr-app-v0.1.18 log --reverse --oneline upstream/v0.1.18..HEAD
 git push --no-follow-tags -u origin build/v0.1.18
 ```
 
-In the [fork's Actions tab](https://github.com/pcarion/herdr-app/actions),
-open **Personal macOS Intel build** for that branch. Download the
-**herdr-app-macos-x86_64** artifact. It contains
-`herdr-app-macos-x86_64.tar.gz` with the Intel `Herdr.app`.
+In the fork's **Actions** tab, open **Personal macOS build** and click
+**Run workflow**. Select the `build/v0.1.18` branch and the target you want.
+
+| Target | Artifact |
+| --- | --- |
+| `intel` | **herdr-app-macos-x86_64**, containing the Intel app as a `.tar.gz` |
+| `universal-dmg` | **herdr-app-macos-universal-dmg**, containing the signed and notarized `Herdr-Universal.dmg` for Intel and Apple Silicon |
+
+The universal job uses the Apple credentials below. Download the result
+from the run's **Artifacts** section. You can also start either build
+from the CLI.
+
+```sh
+gh workflow run personal-macos-intel.yml --ref build/v0.1.18 -f target=intel
+gh workflow run personal-macos-intel.yml --ref build/v0.1.18 -f target=universal-dmg
+```
+
+[Fork's Actions tab](https://github.com/pcarion/herdr-app/actions)
 
 For another build of the same tag, run
 `./scripts/build-from-tag v0.1.18 2` to create `build/v0.1.18-r2` in its
-own worktree. The same trigger picks it up, and the original build branch
-stays available.
+own worktree. Push the new branch, then select it when you run the workflow.
 
 ## Set up Apple credentials for a notarized Intel DMG
 
@@ -178,10 +196,10 @@ gh secret set APPLE_API_ISSUER -R pcarion/herdr-app
 gh secret list -R pcarion/herdr-app
 ```
 
-The last command shows secret names only. The
-[Intel workflow](.github/workflows/personal-macos-intel.yml) still needs a
-notarization step that passes those names to [mac-sign](scripts/mac-sign) and
-[mac-dmg](scripts/mac-dmg) and uploads the stapled DMG. Set up the secrets on
-your fork before pushing a build branch with that step.
+The last command shows secret names only. The `universal-dmg` target passes
+these values to [mac-sign](scripts/mac-sign) and [mac-dmg](scripts/mac-dmg).
+It builds the two architectures on native runners, combines them, then signs
+the app and submits the disk image to Apple. The job uploads the DMG after
+Apple accepts it and the script staples and verifies the ticket.
 
 [Herdr fork's Actions secrets](https://github.com/pcarion/herdr-app/settings/secrets/actions) · [GitHub's secret setup guide](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)

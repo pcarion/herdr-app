@@ -46,4 +46,5 @@ if ! git -C "$worktree" cherry-pick "$base..$tip"; then
     exit 1
 fi
 
-printf '\nReview the release worktree at %s. To trigger the build, run\n  git push --no-follow-tags -u origin %s\n' "$worktree" "$branch"
+printf '\nReview the release worktree at %s, then publish the branch with\n  git push --no-follow-tags -u origin %s\n' "$worktree" "$branch"
+printf 'Start the build from Actions or run\n  gh workflow run personal-macos-intel.yml --ref %s -f target=intel\n' "$branch"
